@@ -348,3 +348,28 @@ func TestHijack(t *testing.T) {
 		t.Errorf("unexpected request records: %v", requests)
 	}
 }
+
+// captureLogs uses a JSONHandler and records decodes it, so this checks the
+// attribute value itself and not a handler's escaping of it.
+func TestLoggedPathHasNoLineBreaks(t *testing.T) {
+	cases := map[string]struct{ target, want string }{
+		"normal path": {"/a/b%20c", "/a/b c"},
+		"CR and LF":   {"/a%0d%0aforged%0a", "/aforged"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			h := withMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				panic("boom")
+			}))
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, tc.target, nil))
+
+			for _, msg := range []string{"request", "panic recovered"} {
+				records := logs.records(t, msg)
+				if len(records) != 1 || records[0]["path"] != tc.want {
+					t.Errorf("%q records = %v, want path %q", msg, records, tc.want)
+				}
+			}
+		})
+	}
+}

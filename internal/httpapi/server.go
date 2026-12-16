@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/s3ntin3l8/go-http-template/internal/config"
@@ -55,6 +56,14 @@ func chain(final http.Handler, mws ...middleware) http.Handler {
 	return final
 }
 
+// logPath returns the request path for logging, without the query string. The
+// path is decoded, so a client can put CR or LF in it (%0d, %0a); they are
+// removed so that no log handler can be made to start a forged line.
+func logPath(r *http.Request) string {
+	p := strings.ReplaceAll(r.URL.Path, "\n", "")
+	return strings.ReplaceAll(p, "\r", "")
+}
+
 func recoveryMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rw := wrapResponseWriter(w)
@@ -68,7 +77,7 @@ func recoveryMiddleware(next http.Handler) http.Handler {
 			if v == http.ErrAbortHandler {
 				panic(v)
 			}
-			slog.Error("panic recovered", "error", v, "method", r.Method, "path", r.URL.Path,
+			slog.Error("panic recovered", "error", v, "method", r.Method, "path", logPath(r),
 				"stack", string(debug.Stack()))
 			// Too late for a 500: abort, so the client does not take a
 			// truncated response as complete.
@@ -112,7 +121,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			}
 			attrs := []slog.Attr{
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path), // never the query string
+				slog.String("path", logPath(r)),
 				slog.Int("status", status),
 				slog.Int64("bytes", rw.bytes),
 				slog.Duration("duration", time.Since(start)),
