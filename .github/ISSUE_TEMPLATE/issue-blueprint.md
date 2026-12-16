@@ -31,5 +31,7 @@ assignees: ""
 
 ## Notes
 
+Manual: true
+
 Blocked by: #
 Branch off `origin/main`. One PR.

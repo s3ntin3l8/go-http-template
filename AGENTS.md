@@ -110,7 +110,7 @@ older Go than the module's.
   also run govulncheck).
 - **Secrets:** never commit real credentials; `detect-secrets` runs in pre-commit
   and CI against `.secrets.baseline` (regenerate with
-  `detect-secrets scan > .secrets.baseline` after vetting new detections).
+  `detect-secrets scan --baseline .secrets.baseline` after vetting new detections).
 
 ## Documentation map
 
