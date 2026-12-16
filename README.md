@@ -35,12 +35,14 @@ exposes a `/health` endpoint.
 |---------|------|
 | `make install-hooks` | Install pre-commit + pre-push hooks. |
 | `make test` | Run Go tests with race detection and coverage. |
-| `make lint` | Run pre-commit on all files. |
+| `make lint` | Run pre-commit on all files (not golangci-lint). |
 | `make fmt` | Format Go code. |
 | `make vet` | Run go vet. |
 | `make tidy` | Run go mod tidy. |
 | `make vulncheck` | Check for known vulnerabilities. |
 | `make build` | Build all packages. |
+| `make golangci-lint` | Run the pinned golangci-lint. |
+| `make check` | Pre-PR gate: lint, test, build and golangci-lint. |
 | `make clean` | Remove build artifacts and caches. |
 
 ## Security
