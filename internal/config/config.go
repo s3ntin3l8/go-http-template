@@ -1,7 +1,10 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"regexp"
 	"strings"
@@ -33,6 +36,21 @@ func defaultConfig() Config {
 	}
 }
 
+// SlogLevel converts LogLevel (debug, info, warn or error, in any case).
+func (c Config) SlogLevel() (slog.Level, error) {
+	switch strings.ToLower(c.LogLevel) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	}
+	return 0, fmt.Errorf("invalid logLevel %q: want debug, info, warn or error", c.LogLevel)
+}
+
 func Load(path string) (Config, error) {
 	cfg := defaultConfig()
 
@@ -43,8 +61,15 @@ func Load(path string) (Config, error) {
 
 	expanded := expandEnv(string(data))
 
-	if err := yaml.Unmarshal([]byte(expanded), &cfg); err != nil {
+	dec := yaml.NewDecoder(strings.NewReader(expanded))
+	dec.KnownFields(true)
+	// io.EOF means there is no document at all: keep the defaults.
+	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return cfg, fmt.Errorf("parse config: %w", err)
+	}
+
+	if _, err := cfg.SlogLevel(); err != nil {
+		return cfg, err
 	}
 
 	return cfg, nil

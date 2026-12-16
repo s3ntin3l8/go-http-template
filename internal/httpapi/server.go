@@ -3,6 +3,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/s3ntin3l8/go-http-template/internal/config"
@@ -14,15 +15,12 @@ func New(cfg config.Config) *http.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", healthHandler)
 
-	handler := chain(mux,
-		recoveryMiddleware,
-		securityHeadersMiddleware,
-		loggingMiddleware,
-	)
-
 	return &http.Server{
 		Addr:    cfg.ListenAddr,
-		Handler: handler,
+		Handler: withMiddleware(mux),
+		// net/http's own errors would otherwise be logged at Info, and lost
+		// when logLevel is warn or error.
+		ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
 		// Guards against slowloris (a client that trickles headers in to
 		// hold a connection open) -- ReadTimeout alone doesn't cover the
 		// time before headers finish arriving.
@@ -38,6 +36,16 @@ func healthHandler(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte(`{"status":"healthy"}`))
 }
 
+// withMiddleware applies the server's middleware, outermost first. Logging is
+// outermost so that it sees the 500 sent by recovery and aborted requests.
+func withMiddleware(h http.Handler) http.Handler {
+	return chain(h,
+		loggingMiddleware,
+		recoveryMiddleware,
+		securityHeadersMiddleware,
+	)
+}
+
 type middleware func(http.Handler) http.Handler
 
 func chain(final http.Handler, mws ...middleware) http.Handler {
@@ -49,13 +57,27 @@ func chain(final http.Handler, mws ...middleware) http.Handler {
 
 func recoveryMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rw := wrapResponseWriter(w)
 		defer func() {
-			if err := recover(); err != nil {
-				slog.Error("panic recovered", "error", err, "path", r.URL.Path)
-				http.Error(w, "internal server error", http.StatusInternalServerError)
+			v := recover()
+			if v == nil {
+				return
 			}
+			// A deliberate abort (httputil.ReverseProxy uses it for a partly
+			// sent response): net/http handles it, without logging a crash.
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
+			slog.Error("panic recovered", "error", v, "method", r.Method, "path", r.URL.Path,
+				"stack", string(debug.Stack()))
+			// Too late for a 500: abort, so the client does not take a
+			// truncated response as complete.
+			if rw.started() {
+				panic(http.ErrAbortHandler)
+			}
+			http.Error(rw, "internal server error", http.StatusInternalServerError)
 		}()
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(rw, r)
 	})
 }
 
@@ -73,7 +95,39 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		next.ServeHTTP(w, r)
-		slog.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(start))
+		rw := wrapResponseWriter(w)
+		completed := false
+		// Deferred, without recover, so that a panic is logged and carries on.
+		defer func() {
+			status := rw.status
+			// net/http sends 200 for a handler that returns without writing.
+			// An aborted request that sent nothing keeps status 0.
+			if completed && !rw.started() {
+				status = http.StatusOK
+			}
+
+			level := slog.LevelInfo
+			if r.URL.Path == "/health" && completed && status >= 200 && status < 300 {
+				level = slog.LevelDebug
+			}
+			attrs := []slog.Attr{
+				slog.String("method", r.Method),
+				slog.String("path", r.URL.Path), // never the query string
+				slog.Int("status", status),
+				slog.Int64("bytes", rw.bytes),
+				slog.Duration("duration", time.Since(start)),
+			}
+			if !completed {
+				attrs = append(attrs, slog.Bool("aborted", true))
+			}
+			// The handler owns a hijacked connection (a protocol upgrade), so
+			// what it sent there is in neither status nor bytes.
+			if rw.hijacked {
+				attrs = append(attrs, slog.Bool("hijacked", true))
+			}
+			slog.LogAttrs(r.Context(), level, "request", attrs...)
+		}()
+		next.ServeHTTP(rw, r)
+		completed = true
 	})
 }

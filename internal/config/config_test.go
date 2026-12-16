@@ -1,8 +1,10 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +83,63 @@ func TestLoadMissingFile(t *testing.T) {
 	_, err := Load("/nonexistent/path/config.yaml")
 	if err == nil {
 		t.Error("expected error for missing file")
+	}
+}
+
+func writeConfig(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadRejectsBadConfig(t *testing.T) {
+	cases := map[string]struct{ content, want string }{
+		"misspelled key":        {"listenAdr: \":9090\"\n", "listenAdr"},
+		"misspelled nested key": {"http:\n  readTimeoutSec: 1\n", "readTimeoutSec"},
+		"unknown log level":     {"logLevel: verbose\n", `invalid logLevel "verbose"`},
+		"level with offset":     {"logLevel: info+2\n", "invalid logLevel"},
+		"empty log level":       {`logLevel: ""`, "invalid logLevel"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(writeConfig(t, tc.content))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Load error = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadCommentOnlyFile(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "# nothing set\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg != defaultConfig() {
+		t.Errorf("Load = %+v, want defaults", cfg)
+	}
+}
+
+func TestLoadExample(t *testing.T) {
+	if _, err := Load("../../config.example.yaml"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSlogLevel(t *testing.T) {
+	cases := map[string]slog.Level{
+		"debug": slog.LevelDebug,
+		"INFO":  slog.LevelInfo,
+		"Warn":  slog.LevelWarn,
+		"error": slog.LevelError,
+	}
+	for in, want := range cases {
+		got, err := Config{LogLevel: in}.SlogLevel()
+		if err != nil || got != want {
+			t.Errorf("SlogLevel(%q) = %v, %v; want %v", in, got, err, want)
+		}
 	}
 }
