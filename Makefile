@@ -1,5 +1,7 @@
 .DEFAULT_GOAL := help
-.PHONY: help install-hooks test lint fmt vet tidy vulncheck build clean
+.PHONY: help install-hooks test lint fmt vet tidy vulncheck build golangci-lint check clean
+
+GOLANGCI_LINT_VERSION ?= v2.14.0
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
@@ -26,11 +28,16 @@ tidy: ## Tidy Go modules
 	go mod tidy
 
 vulncheck: ## Check for known vulnerabilities
-	go install golang.org/x/vuln/cmd/govulncheck@latest
+	GOTOOLCHAIN=$$(go env GOVERSION)+auto go install golang.org/x/vuln/cmd/govulncheck@latest
 	$$(go env GOPATH)/bin/govulncheck ./...
 
 build: ## Build all packages
 	go build ./...
+
+golangci-lint: ## Run the pinned golangci-lint (not covered by make lint)
+	GOTOOLCHAIN=$$(go env GOVERSION)+auto go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run
+
+check: lint test build golangci-lint ## Pre-PR gate
 
 clean: ## Remove build artifacts and caches
 	rm -f coverage.txt

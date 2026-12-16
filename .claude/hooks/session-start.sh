@@ -14,19 +14,19 @@ cd "${CLAUDE_PROJECT_DIR:-.}"
 # Go module dependencies (cached into the container image after first run).
 go mod download
 
-# pre-commit drives `make lint` (golangci-lint + go vet + detect-secrets).
+# pre-commit drives `make lint` (gofmt, go vet, go mod tidy, detect-secrets).
 if ! command -v pre-commit >/dev/null 2>&1; then
   pip install --quiet pre-commit
 fi
 
 # golangci-lint: install the version pinned in .pre-commit-config.yaml if absent.
 if ! command -v golangci-lint >/dev/null 2>&1; then
-  go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+  GOTOOLCHAIN="$(go env GOVERSION)+auto" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 fi
 
 # govulncheck is run by `make vulncheck` and the pre-push hook.
 if ! command -v govulncheck >/dev/null 2>&1; then
-  go install golang.org/x/vuln/cmd/govulncheck@latest
+  GOTOOLCHAIN="$(go env GOVERSION)+auto" go install golang.org/x/vuln/cmd/govulncheck@latest
 fi
 
 # Ensure the Go tool bin dir is on PATH for the rest of the session.
