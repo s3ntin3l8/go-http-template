@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/s3ntin3l8/go-http-template/compare/v0.1.4...v0.1.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* correct server exit code, log level, panic handling and config checks ([#17](https://github.com/s3ntin3l8/go-http-template/issues/17)) ([e301efa](https://github.com/s3ntin3l8/go-http-template/commit/e301efac1e4ccf9f1ca05821bf1409786665c755))
+
 ## [0.1.4](https://github.com/s3ntin3l8/go-http-template/compare/v0.1.3...v0.1.4) (2026-10-27)
 
 
