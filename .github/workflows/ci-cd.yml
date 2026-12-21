@@ -19,7 +19,7 @@ jobs:
       contents: read
     uses: s3ntin3l8/.github/.github/workflows/file-length.yml@main
     with:
-      version: v0.2.0
+      version: v0.2.1
 
   test-go:
     permissions:
