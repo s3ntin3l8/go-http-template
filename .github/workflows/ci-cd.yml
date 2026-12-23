@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. `run_id` gives every other
+# run its own group, so pushes to main are never cancelled or dropped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # File-size ratchet (github.com/s3ntin3l8/filelength): no file may pass 1200
   # code lines; files already over are baselined in .filelength-baseline.json
@@ -48,6 +54,14 @@ jobs:
 
   build-docker:
     needs: [test-go, golangci-lint]
+    # Skipped on a release-please pull request, which changes only versions and the
+    # changelog. All four parts matter: a branch name alone must not skip anything.
+    # Don't make this a required check: skipped here, it would never report.
+    if: >-
+      ${{ !(github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'github-actions[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'release-please--')) }}
     permissions:
       contents: read
       packages: write
