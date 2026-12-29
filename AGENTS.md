@@ -77,7 +77,7 @@ this list as the codebase grows past "starter template." It's intentionally shor
 
 Workflows here are **callers** of `s3ntin3l8/.github/.github/workflows/*.yml@main`:
 `ci-cd.yml` (ci-go + docker-publish, plus a local `golangci-lint` job), `codeql.yml`, `dependency-review.yml`,
-`release-please.yml`, `ghcr-cleanup.yml`. `build-docker` needs both `test-go` and `golangci-lint`.
+`release-please.yml`, `ghcr-cleanup.yml`, `actions-cache-prune.yml`. `build-docker` needs both `test-go` and `golangci-lint`.
 
 **The #1 thing to get right:** a caller job that invokes a reusable workflow needing
 write scopes **must declare a `permissions:` block** — the default `GITHUB_TOKEN`
@@ -90,9 +90,10 @@ fails at startup. `build-docker` needs `contents: read` + `packages: write` +
 `s3ntin3l8/.github` README for the full table.
 
 `ci-go` reads the Go version from `go.mod`, runs gofmt, go vet, go build, go test
--race with coverage, and govulncheck. The `pre-build-commands` input is available
-for project-specific setup (most commonly stubbing `//go:embed` assets); the
-`golangci-lint` job needs the same setup step if you add one.
+-race with coverage, and govulncheck. It runs
+`.github/ci-prebuild.sh` first if that file exists, for project-specific setup
+(most commonly stubbing `//go:embed` assets); the `golangci-lint` job needs the
+same step if you add one.
 
 The golangci-lint version is pinned in four places that must move together: the
 `Makefile`, `.pre-commit-config.yaml`, `ci-cd.yml` and

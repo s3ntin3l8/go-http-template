@@ -57,3 +57,8 @@ compose.override.yml
 
 # Agent workspace / superpowers plans scratch
 docs/superpowers/
+
+# Claude Code local state (settings.json and hooks/ are tracked)
+.claude/plans/
+.claude/worktrees/
+.claude/settings.local.json
